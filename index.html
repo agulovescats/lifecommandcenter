@@ -1,0 +1,437 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+  <meta name="theme-color" content="#0b1220" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Command" />
+  <title>Life Command Center</title>
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="icon-192.png" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div>
+        <p class="eyebrow">Local-first personal system</p>
+        <h1>Life Command Center</h1>
+        <p class="sub">Money, paycheck planning, gym, body, PC build, music collection, habits. One tiny app. Civilization briefly works.</p>
+      </div>
+      <div class="topActions">
+        <button class="ghost" id="installBtn" hidden>Install</button>
+        <button class="ghost" data-open="settings">Backup</button>
+      </div>
+    </header>
+
+    <main>
+      <section id="dashboard" class="view active">
+        <div class="grid four">
+          <article class="card metric">
+            <span>Safe to spend</span>
+            <strong id="safeSpend">$0</strong>
+            <small id="safeSpendHint">After planned savings, debts, bills, and logged spending.</small>
+          </article>
+          <article class="card metric">
+            <span>Next paycheck</span>
+            <strong id="nextPaycheck">$0</strong>
+            <small id="nextPaycheckHint">No data yet.</small>
+          </article>
+          <article class="card metric">
+            <span>This week left</span>
+            <strong id="weekLeft">$0</strong>
+            <small id="weekLeftHint">Weekly budget minus logged spending.</small>
+          </article>
+          <article class="card metric">
+            <span>Net worth-ish</span>
+            <strong id="netWorth">$0</strong>
+            <small>Assets minus debts. Crude, but less delusional than vibes.</small>
+          </article>
+        </div>
+
+        <div class="grid two">
+          <article class="card">
+            <div class="cardHead">
+              <h2>Monthly burn map</h2>
+              <button class="ghost small" data-open="money">Add expense</button>
+            </div>
+            <canvas id="spendChart" height="180"></canvas>
+            <div id="categoryBars" class="bars"></div>
+          </article>
+
+          <article class="card">
+            <div class="cardHead">
+              <h2>Warnings</h2>
+              <button class="ghost small" onclick="app.archiveMonth()">Archive month</button>
+            </div>
+            <div id="warnings" class="stack"></div>
+          </article>
+        </div>
+
+        <div class="grid two">
+          <article class="card">
+            <div class="cardHead">
+              <h2>Savings goals</h2>
+              <button class="ghost small" data-open="money">Manage</button>
+            </div>
+            <div id="goalPreview"></div>
+          </article>
+
+          <article class="card">
+            <div class="cardHead">
+              <h2>Today’s checklist</h2>
+              <button class="ghost small" data-open="habits">Habits</button>
+            </div>
+            <div id="todayHabits"></div>
+          </article>
+        </div>
+      </section>
+
+      <section id="paychecks" class="view">
+        <div class="grid two">
+          <article class="card">
+            <h2>Paycheck planner</h2>
+            <p class="muted">Plan incoming money before payday. This is the part where future-you stops being robbed by current-you.</p>
+            <form id="paycheckForm" class="form">
+              <div class="twoCols">
+                <label>Amount<input name="amount" inputmode="numeric" placeholder="470000" required></label>
+                <label>Date<input name="date" type="date" required></label>
+              </div>
+              <div class="twoCols">
+                <label>Bank/account<select name="account" id="paycheckAccountSelect"></select></label>
+                <label>Status<select name="status"><option>expected</option><option>received</option></select></label>
+              </div>
+              <label>Notes<input name="notes" placeholder="Salary, bonus, transfer..."></label>
+              <button>Add paycheck</button>
+            </form>
+          </article>
+
+          <article class="card">
+            <h2>Allocation engine</h2>
+            <p class="muted">Uses expected monthly income, planned savings, debts, bills, and spending to calculate safe-to-spend.</p>
+            <div id="allocationEngine" class="stack"></div>
+          </article>
+        </div>
+
+        <article class="card">
+          <div class="cardHead">
+            <h2>Paychecks</h2>
+            <button class="ghost small" onclick="app.seedNextPaycheck()">Add next 5th</button>
+          </div>
+          <div id="paycheckList" class="list"></div>
+        </article>
+      </section>
+
+      <section id="money" class="view">
+        <div class="grid two">
+          <article class="card">
+            <h2>Quick transaction</h2>
+            <form id="txnForm" class="form">
+              <div class="threeCols">
+                <label>Type<select name="type"><option>expense</option><option>income</option><option>savings</option><option>debt payment</option></select></label>
+                <label>Amount<input name="amount" inputmode="numeric" placeholder="2500" required></label>
+                <label>Date<input name="date" type="date" required></label>
+              </div>
+              <div class="threeCols">
+                <label>Category<select name="category" id="txnCategorySelect"></select></label>
+                <label>Account<select name="account" id="txnAccountSelect"></select></label>
+                <label>Necessary?<select name="necessary"><option>yes</option><option>no</option></select></label>
+              </div>
+              <label>Note<input name="note" placeholder="Coffee, bus, gym, debt..."></label>
+              <button>Log transaction</button>
+            </form>
+          </article>
+
+          <article class="card">
+            <div class="cardHead">
+              <h2>Accounts</h2>
+              <button class="ghost small" onclick="app.openMiniForm('account')">Add</button>
+            </div>
+            <div id="accountsList" class="list"></div>
+          </article>
+        </div>
+
+        <div class="grid two">
+          <article class="card">
+            <div class="cardHead">
+              <h2>Budget categories</h2>
+              <button class="ghost small" onclick="app.openMiniForm('budget')">Add</button>
+            </div>
+            <div id="budgetList"></div>
+          </article>
+
+          <article class="card">
+            <div class="cardHead">
+              <h2>Bills</h2>
+              <button class="ghost small" onclick="app.openMiniForm('bill')">Add</button>
+            </div>
+            <div id="billList" class="list"></div>
+          </article>
+        </div>
+
+        <div class="grid two">
+          <article class="card">
+            <div class="cardHead">
+              <h2>Debts</h2>
+              <button class="ghost small" onclick="app.openMiniForm('debt')">Add</button>
+            </div>
+            <div id="debtList" class="list"></div>
+          </article>
+
+          <article class="card">
+            <div class="cardHead">
+              <h2>Savings vaults</h2>
+              <button class="ghost small" onclick="app.openMiniForm('goal')">Add</button>
+            </div>
+            <div id="goalList"></div>
+          </article>
+        </div>
+
+        <article class="card">
+          <div class="cardHead">
+            <h2>Transaction log</h2>
+            <div class="rowActions">
+              <button class="ghost small" onclick="app.exportCSV('transactions')">CSV</button>
+              <button class="ghost small danger" onclick="app.clearMonthTransactions()">Clear month</button>
+            </div>
+          </div>
+          <div id="txnList" class="list"></div>
+        </article>
+      </section>
+
+      <section id="life" class="view">
+        <div class="grid two">
+          <article class="card">
+            <h2>Gym + cardio log</h2>
+            <form id="workoutForm" class="form">
+              <div class="threeCols">
+                <label>Date<input name="date" type="date" required></label>
+                <label>Type<select name="type"><option>Cardio</option><option>Upper</option><option>Lower</option><option>Full body</option><option>Rest</option></select></label>
+                <label>Duration min<input name="duration" inputmode="numeric" placeholder="30"></label>
+              </div>
+              <div class="threeCols">
+                <label>Calories<input name="calories" inputmode="numeric" placeholder="250"></label>
+                <label>RPE<input name="rpe" inputmode="decimal" placeholder="7"></label>
+                <label>Weight used / PR<input name="pr" placeholder="Bench 60x8"></label>
+              </div>
+              <label>Notes<textarea name="notes" rows="3" placeholder="Incline treadmill, pump, fatigue..."></textarea></label>
+              <button>Log workout</button>
+            </form>
+          </article>
+
+          <article class="card">
+            <h2>Body metrics</h2>
+            <form id="bodyForm" class="form">
+              <div class="threeCols">
+                <label>Date<input name="date" type="date" required></label>
+                <label>Weight kg<input name="weight" inputmode="decimal"></label>
+                <label>Waist cm<input name="waist" inputmode="decimal"></label>
+              </div>
+              <div class="threeCols">
+                <label>Protein g<input name="protein" inputmode="numeric"></label>
+                <label>Sleep h<input name="sleep" inputmode="decimal"></label>
+                <label>Steps<input name="steps" inputmode="numeric"></label>
+              </div>
+              <div class="threeCols">
+                <label>Caffeine<input name="caffeine" inputmode="numeric" placeholder="mg or servings"></label>
+                <label>Nicotine<input name="nicotine" inputmode="numeric" placeholder="cigs"></label>
+                <label>Mood<select name="mood"><option>neutral</option><option>good</option><option>bad</option><option>tired</option><option>locked in</option></select></label>
+              </div>
+              <button>Log metrics</button>
+            </form>
+          </article>
+        </div>
+
+        <div class="grid two">
+          <article class="card">
+            <div class="cardHead">
+              <h2>Progress chart</h2>
+              <select id="bodyChartMode" class="compact" onchange="app.render()">
+                <option value="weight">Weight</option>
+                <option value="waist">Waist</option>
+                <option value="sleep">Sleep</option>
+                <option value="steps">Steps</option>
+              </select>
+            </div>
+            <canvas id="bodyChart" height="190"></canvas>
+          </article>
+
+          <article class="card">
+            <div class="cardHead">
+              <h2>Recent logs</h2>
+              <button class="ghost small" onclick="app.exportCSV('body')">Export</button>
+            </div>
+            <div id="lifeLogs" class="list"></div>
+          </article>
+        </div>
+      </section>
+
+      <section id="pc" class="view">
+        <div class="grid two">
+          <article class="card">
+            <h2>PC build tracker</h2>
+            <form id="pcForm" class="form">
+              <div class="threeCols">
+                <label>Part<input name="part" placeholder="GPU, CPU, RAM..." required></label>
+                <label>Target model<input name="model" placeholder="RTX 4070 Super"></label>
+                <label>Price<input name="price" inputmode="numeric" placeholder="650000"></label>
+              </div>
+              <div class="threeCols">
+                <label>Priority<select name="priority"><option>1 - critical</option><option>2 - high</option><option>3 - medium</option><option>4 - later</option></select></label>
+                <label>Status<select name="status"><option>wishlist</option><option>researching</option><option>ordered</option><option>bought</option></select></label>
+                <label>Store<input name="store" placeholder="SP Digital, Amazon..."></label>
+              </div>
+              <label>Notes<input name="notes" placeholder="White build, warranty, alternatives..."></label>
+              <button>Add part</button>
+            </form>
+          </article>
+
+          <article class="card">
+            <h2>Build summary</h2>
+            <div id="pcSummary" class="stack"></div>
+          </article>
+        </div>
+        <article class="card">
+          <div class="cardHead">
+            <h2>Parts list</h2>
+            <button class="ghost small" onclick="app.exportCSV('pc')">CSV</button>
+          </div>
+          <div id="pcList" class="list"></div>
+        </article>
+      </section>
+
+      <section id="music" class="view">
+        <div class="grid two">
+          <article class="card">
+            <h2>Music collection tracker</h2>
+            <form id="musicForm" class="form">
+              <div class="threeCols">
+                <label>Artist<input name="artist" placeholder="The Beach Boys" required></label>
+                <label>Title<input name="title" placeholder="Pet Sounds" required></label>
+                <label>Format<select name="format"><option>CD</option><option>Vinyl</option><option>Book</option><option>Poster</option><option>Digital</option><option>Other</option></select></label>
+              </div>
+              <div class="threeCols">
+                <label>Country<input name="country" placeholder="Japan, US, UK"></label>
+                <label>Condition<select name="condition"><option>Mint</option><option>Near Mint</option><option>Very Good+</option><option>Very Good</option><option>Good</option><option>Poor</option></select></label>
+                <label>Status<select name="status"><option>wishlist</option><option>ordered</option><option>owned</option><option>sold</option></select></label>
+              </div>
+              <div class="threeCols">
+                <label>Price paid<input name="pricePaid" inputmode="numeric"></label>
+                <label>Market value<input name="marketValue" inputmode="numeric"></label>
+                <label>Source<input name="source" placeholder="Discogs, eBay..."></label>
+              </div>
+              <label>Notes<input name="notes" placeholder="Pressing, catalog number, obi, bonus tracks..."></label>
+              <button>Add item</button>
+            </form>
+          </article>
+
+          <article class="card">
+            <h2>Collection stats</h2>
+            <div id="musicStats" class="stack"></div>
+          </article>
+        </div>
+        <article class="card">
+          <div class="cardHead">
+            <h2>Collection</h2>
+            <button class="ghost small" onclick="app.exportCSV('music')">CSV</button>
+          </div>
+          <div id="musicList" class="list"></div>
+        </article>
+      </section>
+
+      <section id="habits" class="view">
+        <div class="grid two">
+          <article class="card">
+            <div class="cardHead">
+              <h2>Daily habits</h2>
+              <button class="ghost small" onclick="app.openMiniForm('habit')">Add</button>
+            </div>
+            <div id="habitList" class="list"></div>
+          </article>
+
+          <article class="card">
+            <h2>Routine notes</h2>
+            <form id="noteForm" class="form">
+              <div class="twoCols">
+                <label>Date<input name="date" type="date" required></label>
+                <label>Tag<select name="tag"><option>routine</option><option>mood</option><option>work</option><option>health</option><option>money</option></select></label>
+              </div>
+              <label>Note<textarea name="note" rows="5" placeholder="What happened today?"></textarea></label>
+              <button>Save note</button>
+            </form>
+          </article>
+        </div>
+        <article class="card">
+          <div class="cardHead">
+            <h2>Notes archive</h2>
+            <button class="ghost small" onclick="app.exportCSV('notes')">CSV</button>
+          </div>
+          <div id="notesList" class="list"></div>
+        </article>
+      </section>
+
+      <section id="settings" class="view">
+        <div class="grid two">
+          <article class="card">
+            <h2>Settings</h2>
+            <form id="settingsForm" class="form">
+              <div class="twoCols">
+                <label>Monthly income target<input name="monthlyIncome" inputmode="numeric"></label>
+                <label>Payday day<input name="paydayDay" inputmode="numeric" min="1" max="31"></label>
+              </div>
+              <div class="twoCols">
+                <label>Main bank<input name="mainBank"></label>
+                <label>Lifetime bank<input name="lifetimeBank"></label>
+              </div>
+              <label>Weekly variable cap<input name="weeklyCap" inputmode="numeric"></label>
+              <button>Save settings</button>
+            </form>
+          </article>
+
+          <article class="card">
+            <h2>Data control</h2>
+            <div class="stack">
+              <button onclick="app.exportJSON()">Export full backup JSON</button>
+              <label class="fileLabel">Import backup JSON<input id="importFile" type="file" accept="application/json"></label>
+              <button class="ghost" onclick="app.exportAllCSV()">Export all CSV files</button>
+              <button class="danger" onclick="app.factoryReset()">Factory reset</button>
+            </div>
+            <p class="muted">Everything is stored locally in this browser. Backups are not optional unless you enjoy losing your data in a Safari tantrum.</p>
+          </article>
+        </div>
+
+        <article class="card">
+          <h2>Monthly archives</h2>
+          <div id="archiveList" class="list"></div>
+        </article>
+      </section>
+    </main>
+
+    <nav class="dock">
+      <button data-open="dashboard" class="active">🏠<span>Home</span></button>
+      <button data-open="paychecks">💸<span>Pay</span></button>
+      <button data-open="money">🏦<span>Money</span></button>
+      <button data-open="life">🏋️<span>Body</span></button>
+      <button data-open="pc">🖥️<span>PC</span></button>
+      <button data-open="music">💿<span>Music</span></button>
+      <button data-open="habits">✅<span>Habits</span></button>
+      <button data-open="settings">⚙️<span>Settings</span></button>
+    </nav>
+  </div>
+
+  <dialog id="miniDialog">
+    <form method="dialog" class="dialogBox" id="miniDialogForm">
+      <div class="cardHead">
+        <h2 id="miniTitle">Add</h2>
+        <button class="ghost small" value="cancel">Close</button>
+      </div>
+      <div id="miniFields" class="form"></div>
+      <button id="miniSave" value="default">Save</button>
+    </form>
+  </dialog>
+
+  <script src="app.js"></script>
+</body>
+</html>
